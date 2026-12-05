@@ -1,42 +1,41 @@
-# Generate Dynamic Open Graph Images in Laravel using Blade Views
+# Generate Dynamic Open Graph Images in Laravel for Rust
 
-![GitHub release (latest by date)](https://img.shields.io/github/v/release/backstagephp/laravel-og-image)
-[![Tests](https://github.com/backstagephp/laravel-og-image/actions/workflows/run-tests.yml/badge.svg?branch=main)](https://github.com/vormkracht10/laravel-og-image/actions/workflows/run-tests.yml)
-![Packagist PHP Version Support](https://img.shields.io/packagist/php-v/backstage/laravel-og-image)
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/backstage/laravel-og-image.svg?style=flat-square)](https://packagist.org/packages/vormkracht10/laravel-og-image)
-[![Total Downloads](https://img.shields.io/packagist/dt/backstage/laravel-og-image.svg?style=flat-square)](https://packagist.org/packages/vormkracht10/laravel-og-image)
+[![Tests](https://github.com/backstagephp/laravel-og-image/actions/workflows/run-tests.yml/badge.svg?branch=main)](https://github.com/backstagephp/laravel-og-image/actions/workflows/run-tests.yml)
 
-This Laravel package enables you to dynamically create Open Graph images for your website based on a single Blade template with HTML and CSS. In our example we use the Tailwind CDN. So designing a dynamic Open Graph Image as a developer just got very easy using this package!
+This package for [Laravel for Rust](https://laravel.com/rust/docs) generates the Open Graph images of your pages from a single HTML template. Headless Chrome draws the template, and the package caches every image on a storage disk. The default template uses the Tailwind CDN, so designing a dynamic Open Graph image is as easy as writing HTML.
 
-Just add the meta tag with our url to the head of your page. The package will then generate the image and add it to the page. You can edit the view template which you can find in the resources folder.
+You put the image's URL in the head of your page. The first time someone requests it, the package draws the image and caches it.
+
+> [!NOTE]
+> This package used to be a PHP package for Laravel. It's now written in Rust, for Laravel for Rust. The PHP versions (v1.x) stay available on Packagist as `backstage/laravel-og-image`.
 
 -   [Requirements](#requirements)
 -   [Installation](#installation)
 -   [Usage](#usage)
-    -   [Passing extra attributes](#passing-extra-attributes)
+    -   [Passing extra parameters](#passing-extra-parameters)
+    -   [Generating an image in your own code](#generating-an-image-in-your-own-code)
     -   [Clearing cached images](#clearing-cached-images)
+    -   [Generating all images in advance](#generating-all-images-in-advance)
     -   [Using a running Chrome (faster)](#using-a-running-chrome-faster)
+-   [Testing](#testing)
 -   [Changelog](#changelog)
--   [Contributing](#contributing)
--   [Security Vulnerabilities](#security-vulnerabilities)
--   [Credits](#credits)
 -   [License](#license)
 
 ## Requirements
 
-<ul>
-  <li>PHP 8.2+</li>
-</ul>
+-   Rust 1.99+
+-   Laravel for Rust 0.2+
+-   Google Chrome or Chromium
 
 ## Installation
 
-First install Google Chrome or Chromium, as you need the binary to use it as a headless browser.
+First install Google Chrome or Chromium. The package uses it as a headless browser.
 
 ### On macOS
 
 ```bash
 # Google Chrome
-brew install --cask google-chrome 
+brew install --cask google-chrome
 sudo xattr -rd com.apple.quarantine /Applications/Google\ Chrome.app # Remove quarantine macOS protection mechanism
 
 # Chromium
@@ -46,31 +45,22 @@ sudo xattr -rd com.apple.quarantine /Applications/Chromium.app # Remove quaranti
 
 ### On Debian/Ubuntu
 
-For Ubuntu 22.04+ (Note: you'll need to update the environment variable of `CHROME_PATH` to `chomium-browser`)
-
 ```bash
-sudo add-apt-repository ppa:savoury1/ffmpeg4
-sudo add-apt-repository ppa:savoury1/chromium
 sudo apt-get update
-sudo apt-get install chromium-browser
-```
-
-For Ubuntu everything below 22.04
-
-```bash
-# Install chromium from PPA instead of snap, because of permission issues with snapd version
-sudo add-apt-repository ppa:saiarcot895/chromium-dev -y
-sudo apt update
-sudo apt install chromium-browser -y
+sudo apt-get install chromium
 ```
 
 ### On Windows
 
-Download and install [Google Chrome](https://google.com/chrome) or [Chromium](https://chromium.woolyss.com/download/) using on of these links.
+Download and install [Google Chrome](https://google.com/chrome) or [Chromium](https://chromium.woolyss.com/download/).
 
-### Note: configure path to Chrome/Chromium
+### Point the package to Chrome
 
-Sometimes it's necessary to point the package to a custom path where the binary is located, this can be set in the config `og-image.chrome.path`. The path can be retrieved using:
+The package launches `chromium` by default. If the binary has another name or lives somewhere else, set `CHROME_PATH` in your `.env`:
+
+```dotenv
+CHROME_PATH=/usr/bin/chromium-browser
+```
 
 ```bash
 # macOS or Debian/Ubuntu
@@ -82,166 +72,151 @@ which chromium-browser # Debian/Ubuntu
 where chrome # probably C:\Program Files\Google\Chrome\Application\chrome.exe
 ```
 
-## Install and configure package
+### Install the package
 
-You can install the package via composer:
-
-```bash
-composer require backstage/laravel-og-image
-```
-
-Run the command to install the package:
+Add the crate to your application:
 
 ```bash
-php artisan og-image:install
+cargo add laravel-og-image
 ```
 
-You should also publish the views, to change the default layout of your Open Graph images:
+Then register its service provider in `src/app.rs`:
 
-```bash
-php artisan vendor:publish --tag="og-image-views"
+```rust
+use laravel::Application;
+
+Application::configure()
+    .with_providers(|providers| {
+        providers.add(og_image::OgImageServiceProvider);
+    })
 ```
 
-This is the content of the published config file (published at `config/og-image.php`):
+This registers the image route, the template, the template functions and the `og-image:*` commands.
 
-```php
-<?php
+### Configuration
 
-return [
-    'debug' => env('OG_IMAGE_DEBUG', false), // disable caching og images for development
+Every setting has an environment variable. These are the defaults:
 
-    'extension' => 'jpg', // jpg, png, webp
+```dotenv
+OG_IMAGE_DEBUG=false        # true: draw every image again on each request, without caching (for developing a template)
+OG_IMAGE_EXTENSION=jpg      # jpg, png or webp
+OG_IMAGE_QUALITY=90         # 0-100, for jpg and webp
+OG_IMAGE_WIDTH=1200
+OG_IMAGE_HEIGHT=630
 
-    'quality' => 90, // 0-100, for jpg and webp
+CHROME_URL=                 # a running Chrome to draw in, see below
+CHROME_PATH=chromium        # the Chrome to launch otherwise
+CHROME_FLAGS=               # extra flags for a launched Chrome, e.g. "--no-sandbox --disable-dev-shm-usage"
 
-    'width' => 1200,
-    'height' => 630,
+OG_IMAGE_QUEUE_CONNECTION=  # where og-image:warm puts its jobs (default: your default connection)
+OG_IMAGE_QUEUE=             # (default: the connection's default queue)
 
-    'chrome' => [
-        // Connect to an already running Chrome instead of launching one for every image, which is
-        // faster. Its DevTools address, e.g. http://127.0.0.1:9222 (or a ws://.../devtools/browser/...
-        // URL), started with --remote-allow-origins=http://127.0.0.1 (see the README). Falls back to
-        // launching Chrome from the path below when it can't be reached.
-        'url' => env('CHROME_URL'),
-        'path' => env('CHROME_PATH', 'chromium'),
-        'flags' => [
-            // '--disable-dev-shm-usage',
-            // '--disable-gpu',
-            // '--disable-setuid-sandbox',
-            // '--disable-software-rasterizer',
-            // '--hide-scrollbars',
-            // '--mute-audio',
-            // '--no-sandbox',
-        ],
-    ],
-
-    // The cache location to use.
-    'storage' => [
-        'disk' => 'public',
-        'path' => 'og-images',
-    ],
-
-    'metatags' => [
-        'og:title' => 'title',
-        'og:description' => 'description',
-        'og:type' => 'type',
-        'og:url' => 'url',
-    ],
-];
+OG_IMAGE_DISK=public        # the storage disk the images are cached on
+OG_IMAGE_PATH=og-images     # the directory on that disk
 ```
+
+You can also change the settings in code, in `with_config` in `src/app.rs`. For example, the `metatags` setting maps Open Graph properties to the parameters of an image. By default `og:title`, `og:description`, `og:type` and `og:url` come from the `title`, `description`, `type` and `url` parameters:
+
+```rust
+use og_image::OgImageConfig;
+
+Application::configure()
+    .with_config(|config, _| {
+        let og_image = config.section_mut::<OgImageConfig>();
+
+        og_image.extension = "png".to_owned();
+        og_image.metatags.push(("og:site_name".to_owned(), "site".to_owned()));
+    })
+```
+
+### Customize the template
+
+The package draws its template, `og_image::template`. To change it, copy [`resources/views/template.html`](resources/views/template.html) to `resources/views/vendor/og_image/template.html` in your application. Laravel uses your copy instead. Templates are [MiniJinja](https://laravel.com/rust/docs/templates), and every parameter of an image is a variable in its template.
 
 ## Usage
 
-Add the Blade component into the head of your page. Providing the attributes you need in your view file:
+Put the image in the head of your page from its handler, with [`head::merge`](https://laravel.com/rust/docs/head):
+
+```rust
+use laravel::head;
+use laravel::prelude::*;
+use laravel::view::View;
+
+pub async fn show() -> laravel::Result<View> {
+    head::merge(og_image::head([("title", "Backstage"), ("subtitle", "Smart websites")])?);
+
+    Ok(view("posts.show", ()))
+}
+```
+
+This adds `og:image` (with its type, width and height), a large Twitter card with the same image, and `og:title` from the `title` parameter. Your layout renders them with `{{ head() }}`.
+
+You can also add the tags in a template instead, with the `og_image_tags` function:
 
 ```html
-<x-og-image-tags title="Backstage" subtitle="" />
+<head>
+    {{ og_image_tags(title="Backstage", subtitle="Smart websites") }}
+</head>
 ```
 
-If you want to use a different view than the default, add a `view` attribute with the path using dot or slash notation:
+To draw an image with another view than the package's template, pass its name in the `view` parameter:
 
 ```html
-<x-og-image-tags title="Backstage" subtitle="" view="path.to.view.file" />
+{{ og_image_tags(title="Backstage", view="og.post") }}
 ```
 
-If you do not want to use a view but HTML directly in your view file, than you can use the slot to add the HTML to:
+If you only need the image's URL, use `og_image::url` in Rust or `og_image_url` in a template:
 
-> [!NOTE]
-> If you're using this option, make sure to clear caches before adding or changing the HTML using `php artisan og-image:clear` to see the result in your browser.
+```rust
+let url = og_image::url([("title", "Backstage"), ("subtitle", "…")])?;
+```
 
 ```html
-<x-og-image-tags title="Backstage" subtitle="" view="path.to.view.file">
-    <h1>Use this HTML and inline CSS to style the open graph image...</h1>
-</x-og-image-tags>
+<meta property="og:image" content="{{ og_image_url(title="Backstage") }}">
 ```
 
-If you don't want to use the blade component you can also use the facade or helper method to generate the url to the image.
+The URL is signed with your `APP_KEY`, so nobody can make your server draw images with other parameters. The image route is `/og-image.jpg` (it follows `OG_IMAGE_EXTENSION`), because some crawlers want to see the extension in an image URL. The same parameters always give the same URL, in any order.
 
-```php
-// Facade
-use Backstage\OgImage\Laravel\Facades\OgImage;
-
-$url = OgImage::url(['title' => 'Backstage', 'subtitle' => '...']);
-
-// or using the `og()` helper
-$url = og(['title' => 'Backstage', 'subtitle' => '...']);
-```
-
-And add it like this to your Blade file:
-
-```html
-<meta property="og:image" content="{!! $url !!}">
-<meta property="og:image:type" content="image/{{ config('og-image.extension') }}">
-<meta property="og:image:width" content="{{ config('og-image.width') }}">
-<meta property="og:image:height" content="{{ config('og-image.height') }}">
-```
-
-When you share the page on any platform, the image will automatically be generated, cached and then shown in your post. The image from the default template will look like this:
+When you share the page on any platform, the image is generated, cached and shown in your post. The default template looks like this:
 
 ![Default template](docs/og-image-template.jpeg)
 
-This component uses the 'template' blade view by default. You can change this template to your needs. It is even possible to pass more attributes than the default ones. You can find the default template in the resources folder.
+### Passing extra parameters
 
-### Passing extra attributes
+Want a button with a text of its own? Pass any parameter you like, and use it in your template:
 
-Want to add more custom attributes to modify the button text for example? Simply pass them down to the blade component, facade or helper method:
+```rust
+og_image::head([("title", "Backstage"), ("subtitle", "…"), ("button", "Read more")])?
+```
 
 ```html
-<x-og-image-tags
-    title="Backstage"
-    subtitle=""
-    button="Read more"
-/>
+{{ og_image_tags(title="Backstage", subtitle="…", button="Read more") }}
 ```
 
-```php
-// Facade
-use Backstage\OgImage\Laravel\Facades\OgImage;
+The default template shows the `button` parameter. In your own template, it's the `{{ button }}` variable.
 
-OgImage::url(['title' => 'Slimme websites', 'subtitle' => '...', 'button' => 'Read more']);
+### Previewing the template
 
-// Helper
-og(['title' => 'Backstage', 'subtitle' => '...', 'button' => 'Read more']);
+While you work on the template, set `APP_ENV=local`. The image route then draws images whatever their signature, so you can change the parameters in the address bar, and `/og-image/preview?title=…` shows the HTML of an image. Set `OG_IMAGE_DEBUG=true` to draw an image again on every request.
+
+### Generating an image in your own code
+
+To generate an image without a request, for example in your own handler or job:
+
+```rust
+// Draws and caches the image when needed, and returns its URL on the disk...
+let url = og_image::create_image_from_params(og_image::params([("title", "Backstage")])).await?;
+
+// ...or returns the image itself.
+let image: Vec<u8> = og_image::image_from_params(og_image::params([("title", "Backstage")])).await?;
 ```
-
-You can now access the variable in your view by using the `{{ $button }}` variable.
-
-### Generate image without using the blade component
-
-When you need to generate the image without using the blade component, you can use the following method:
-
-```php
-OgImage::createImageFromParams(['title' => 'Backstage', 'subtitle' => '...']);
-```
-
-This will return the actual image from your configured storage. You can use this method to generate the image in your own controller for example.
 
 ### Clearing cached images
 
-All generated open graph images are cached by default. If you want to remove the cache, you can use the following command:
+All generated images are cached. To remove them, run:
 
 ```bash
-php artisan og-image:clear-cache
+laravel og-image:clear-cache
 ```
 
 ### Generating all images in advance
@@ -249,19 +224,19 @@ php artisan og-image:clear-cache
 An image is generated the first time its URL is requested, which takes a few seconds. That first request often comes from a crawler (Facebook, LinkedIn, WhatsApp…) that doesn't wait that long and shows the link without an image. To prevent that, generate the images of all pages in advance:
 
 ```bash
-php artisan og-image:warm
+laravel og-image:warm
 ```
 
-This crawls your site, starting at `app.url` (or the URL you pass), and collects the `og:image` and `twitter:image` URLs of its pages that point to this package. For every image that isn't cached yet, it puts a `GenerateImage` job on the queue, so the command finishes as soon as the crawl is done and your queue workers draw the images. Images that are cached already are skipped, and an image that is still waiting on the queue isn't queued twice (the job is unique per URL).
+This crawls your site, starting at `APP_URL` (or the URL you pass), and collects the `og:image` and `twitter:image` URLs of its pages that point to this package. For every image that isn't cached yet, it puts a `GenerateImage` job on the queue, so the command finishes as soon as the crawl is done and your queue workers draw the images. Images that are cached already are skipped, and dispatches for the same image supersede each other, so an image isn't drawn twice.
 
 ```bash
-php artisan og-image:warm https://example.com --concurrency=10 --limit=500
+laravel og-image:warm https://example.com --concurrency=10 --limit=500
 ```
 
 To generate the images right away in the command itself instead, for example when you don't run a queue worker, pass `--sync`:
 
 ```bash
-php artisan og-image:warm --sync
+laravel og-image:warm --sync
 ```
 
 Choose the queue connection and queue of the jobs in your `.env` (by default your app's default connection and queue):
@@ -272,8 +247,9 @@ OG_IMAGE_QUEUE=og-images
 ```
 
 - It crawls the pages of the site only (not the images, videos or scripts they link to), and ignores `robots.txt`, as it's your own site.
-- A page that can't be crawled, like a broken link, is reported as a warning; only an image URL with an invalid signature (or, with `--sync`, an image that can't be generated) makes the command fail. So you can run it after every deploy, e.g. right after clearing the cache or building a static cache.
-- The images are generated by your queue workers or the command, not through the web server, so they don't tie up your web workers. Both have to run with the same `APP_KEY` as the site, to check the signatures of the image URLs.
+- A page that can't be crawled, like a broken link, is reported as a warning. Only an image URL with an invalid signature (or, with `--sync`, an image that can't be generated) makes the command fail. So you can run it after every deploy, for example right after clearing the cache.
+- The images are generated by your queue workers or the command, not through the web server, so they don't tie up your web server. Both have to run with the same `APP_KEY` as the site, to check the signatures of the image URLs.
+- The jobs are [debounced](https://laravel.com/rust/docs/queues#debounced-jobs) per URL, which keeps its state in your default cache store. Use a shared store, such as `database` or `redis`, when you run more than one worker.
 
 ### Using a running Chrome (faster)
 
@@ -285,9 +261,9 @@ Point the package to the DevTools address of the running Chrome in your `.env`:
 CHROME_URL=http://127.0.0.1:9222
 ```
 
-A `ws://127.0.0.1:9222/devtools/browser/...` URL works too, but that URL changes every time Chrome starts, so the `http://` address is easier. When the running Chrome can't be reached, the exception is reported and the package falls back to launching Chrome from `chrome.path`, so images keep working when the service is down.
+A `ws://127.0.0.1:9222/devtools/browser/...` URL works too, but that URL changes every time Chrome starts, so the `http://` address is easier. When the running Chrome can't be reached, the error is reported and the package falls back to launching Chrome from `CHROME_PATH`, so images keep working when the service is down.
 
-Chrome has to be started with `--remote-allow-origins=http://127.0.0.1`, otherwise it refuses the connection. The `chrome.flags` from the config only apply when the package launches Chrome itself; for a running Chrome, pass them on its command line.
+Chrome has to be started with `--remote-allow-origins=http://127.0.0.1`, otherwise it refuses the connection. `CHROME_FLAGS` only applies when the package launches Chrome itself; for a running Chrome, pass the flags on its command line.
 
 For example with systemd (`/etc/systemd/system/chrome-og-image.service`, then `systemctl enable --now chrome-og-image`):
 
@@ -323,6 +299,39 @@ killasgroup=true
 > Only bind the DevTools port to `127.0.0.1` and never expose it (or use `--remote-allow-origins=*`): anyone who can reach it has full control of the browser, and can for example open internal URLs, read local files and run JavaScript.
 
 [chrome-headless-shell](https://developer.chrome.com/blog/chrome-headless-shell) (from Chrome for Testing, e.g. `npx @puppeteer/browsers install chrome-headless-shell@stable`) starts faster and uses less memory than the full Chrome, which makes it a good fit both for the service and for `CHROME_PATH`.
+
+## Testing
+
+In your application's tests, you usually don't want to launch Chrome. Swap the package's `Screenshotter` for a fake of your own:
+
+```rust
+use std::sync::Arc;
+
+use og_image::{BoxFuture, ScreenshotOptions, Screenshotter};
+
+struct FakeScreenshotter;
+
+impl Screenshotter for FakeScreenshotter {
+    fn screenshot<'a>(&'a self, html: &'a str, _: ScreenshotOptions) -> BoxFuture<'a, laravel::Result<Vec<u8>>> {
+        Box::pin(async move { Ok(html.as_bytes().to_vec()) })
+    }
+}
+
+#[laravel::test]
+async fn the_post_has_an_image(app: Application) {
+    app.swap_as(Arc::new(FakeScreenshotter) as Arc<dyn Screenshotter>);
+
+    // ...
+}
+```
+
+To run the package's own tests:
+
+```bash
+cargo test
+```
+
+The tests that need Chrome launch `CHROME_PATH` (or `chromium`), and are skipped when it isn't installed. When you run them as root, for example in a container, pass `CHROME_FLAGS=--no-sandbox`.
 
 ## Changelog
 
