@@ -1,10 +1,2 @@
+/target
 .idea
-.phpunit.cache/*
-.phpunit.result.cache
-build
-composer.lock
-coverage
-phpunit.xml
-phpstan.neon
-vendor
-node_modules

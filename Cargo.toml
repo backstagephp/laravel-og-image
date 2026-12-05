@@ -1,0 +1,30 @@
+[package]
+name = "laravel-og-image"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Generate dynamic Open Graph images in Laravel for Rust, from an HTML template rendered by headless Chrome"
+license = "MIT"
+repository = "https://github.com/backstagephp/laravel-og-image"
+readme = "README.md"
+keywords = ["laravel", "open-graph", "og-image", "chrome", "screenshot"]
+categories = ["web-programming", "multimedia::images"]
+authors = ["Bas van Dinther <bas@backstagephp.com>", "Mark van Eijk <mark@backstagephp.com>"]
+include = ["src/**", "resources/views/**", "Cargo.toml", "README.md", "LICENSE.md", "CHANGELOG.md"]
+
+[lib]
+name = "og_image"
+
+[dependencies]
+chromiumoxide = { version = "0.9", default-features = false }
+futures = "0.3.34"
+hex = "0.4.3"
+hmac = "0.13.0"
+laravel-rust = { version = "0.2", default-features = false, features = ["minijinja"] }
+scraper = "0.29.0"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+tokio = { version = "1", default-features = false }
+url = "2.5.9"
